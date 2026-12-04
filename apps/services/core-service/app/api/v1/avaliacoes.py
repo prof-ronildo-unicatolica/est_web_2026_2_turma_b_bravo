@@ -6,7 +6,7 @@ Endpoints:
 """
 
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app.api.deps import get_current_user
 from app.core.database import get_db
@@ -104,13 +104,13 @@ def listar_avaliacoes_hotel(hotel_id: int, db: Session = Depends(get_db)):
     """Lista todas as avaliacoes de um hotel (publico)."""
     avaliacoes = (
         db.query(Avaliacao)
+        .options(joinedload(Avaliacao.usuario))
         .filter(Avaliacao.hotel_id == hotel_id)
         .order_by(Avaliacao.created_at.desc())
         .all()
     )
     result = []
     for av in avaliacoes:
-        usuario = db.query(Usuario).get(av.usuario_id)
         result.append(
             AvaliacaoResponse(
                 id=av.id,
@@ -120,7 +120,7 @@ def listar_avaliacoes_hotel(hotel_id: int, db: Session = Depends(get_db)):
                 nota=av.nota,
                 comentario=av.comentario,
                 created_at=av.created_at,
-                nome_usuario=usuario.nome if usuario else None,
+                nome_usuario=av.usuario.nome if av.usuario else None,
             )
         )
     return result
