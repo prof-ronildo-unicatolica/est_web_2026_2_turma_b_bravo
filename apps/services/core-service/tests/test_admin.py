@@ -5,6 +5,7 @@ Cobre:
 - CRUD de cidades e os 404 lancados para recursos inexistentes
 - Sanitizacao de referencias no corpo (400) em hoteis, quartos e tarifas
 - Presenca dos status de erro documentados no schema OpenAPI (Swagger)
+- Consulta de logs de auditoria: validacao do limite e fallback sem MongoDB
 """
 
 import pytest
@@ -281,3 +282,78 @@ def test_openapi_documenta_erros_das_rotas_admin(client):
 def test_openapi_documenta_404_do_detalhe_publico_de_hotel(client):
     paths = client.get(f"{settings.API_V1_STR}/openapi.json").json()["paths"]
     assert "404" in paths[f"{HOTEIS}/{{hotel_id}}"]["get"]["responses"]
+
+
+# ──── LOGS DE AUDITORIA (MONGODB) ──────────────────────────────────────────
+
+
+class _MongoFalso:
+    """Substitui o AsyncIOMotorClient: guarda o limite pedido e devolve eventos fixos."""
+
+    limite_recebido: int | None = None
+
+    def __init__(self, *args, **kwargs):
+        self.eventos = [
+            {"evento": "reserva.criada", "timestamp": "2026-12-01T10:00:00"}
+        ]
+
+    def __getitem__(self, nome):
+        return self
+
+    def find(self, *args, **kwargs):
+        return self
+
+    def sort(self, *args, **kwargs):
+        return self
+
+    def limit(self, limite):
+        type(self).limite_recebido = limite
+        return self
+
+    async def to_list(self, length):
+        return self.eventos[:length]
+
+
+class _MongoIndisponivel:
+    def __init__(self, *args, **kwargs):
+        raise ConnectionError("mongodb fora do ar")
+
+
+@pytest.mark.parametrize("limite", [0, -1, 201])
+def test_logs_com_limite_fora_do_intervalo_retorna_422(client, admin_headers, limite):
+    response = client.get(
+        f"{ADMIN}/logs", params={"limite": limite}, headers=admin_headers
+    )
+    assert response.status_code == 422
+
+
+def test_logs_repassa_o_limite_ao_mongodb(client, admin_headers, monkeypatch):
+    monkeypatch.setattr("motor.motor_asyncio.AsyncIOMotorClient", _MongoFalso)
+
+    response = client.get(
+        f"{ADMIN}/logs", params={"limite": 200}, headers=admin_headers
+    )
+
+    assert response.status_code == 200
+    assert response.json()[0]["evento"] == "reserva.criada"
+    assert _MongoFalso.limite_recebido == 200
+
+
+def test_logs_sem_limite_informado_usa_o_padrao(client, admin_headers, monkeypatch):
+    monkeypatch.setattr("motor.motor_asyncio.AsyncIOMotorClient", _MongoFalso)
+
+    response = client.get(f"{ADMIN}/logs", headers=admin_headers)
+
+    assert response.status_code == 200
+    assert _MongoFalso.limite_recebido == 50
+
+
+def test_logs_com_mongodb_indisponivel_retorna_aviso(
+    client, admin_headers, monkeypatch
+):
+    monkeypatch.setattr("motor.motor_asyncio.AsyncIOMotorClient", _MongoIndisponivel)
+
+    response = client.get(f"{ADMIN}/logs", headers=admin_headers)
+
+    assert response.status_code == 200
+    assert response.json()[0]["evento"] == "aviso.mongodb_offline"

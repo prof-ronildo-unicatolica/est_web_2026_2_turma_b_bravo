@@ -12,7 +12,7 @@ Documentacao de erros (OpenAPI/Swagger):
 
 from typing import TypeVar
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_admin
@@ -75,6 +75,10 @@ RESPOSTA_HOTEL_400 = {
 }
 RESPOSTA_QUARTO_400 = {400: {"description": MSG_HOTEL_INVALIDO}}
 RESPOSTA_TARIFA_400 = {400: {"description": MSG_HOTEL_INVALIDO}}
+
+# Limites da consulta de logs de auditoria (GET /admin/logs).
+LIMITE_LOGS_PADRAO = 50
+LIMITE_LOGS_MAXIMO = 200
 
 router = APIRouter(
     prefix="/admin",
@@ -335,8 +339,19 @@ def excluir_tarifa(tarifa_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/logs")
-async def listar_logs_auditoria(limite: int = 50):
-    """Consulta os últimos eventos de auditoria assíncrona gravados no MongoDB."""
+async def listar_logs_auditoria(
+    limite: int = Query(
+        default=LIMITE_LOGS_PADRAO,
+        ge=1,
+        le=LIMITE_LOGS_MAXIMO,
+        description="Quantidade maxima de eventos retornados",
+    ),
+):
+    """Consulta os últimos eventos de auditoria assíncrona gravados no MongoDB.
+
+    O `limite` e validado (HTTP 422 fora do intervalo): no MongoDB, `limit(0)`
+    significa "sem limite" e um valor negativo muda a semantica do cursor.
+    """
     from motor.motor_asyncio import AsyncIOMotorClient
 
     from app.core.config import settings
