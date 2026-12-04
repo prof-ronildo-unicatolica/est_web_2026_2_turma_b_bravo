@@ -35,7 +35,7 @@ def calcular_preco(
         Dict com: valor_diaria, num_diarias, multiplicador_temporada,
         subtotal, descontos, extras, valor_servicos, valor_total.
     """
-    quarto = db.query(Quarto).get(quarto_id)
+    quarto = db.get(Quarto, quarto_id)
     if not quarto:
         raise ValueError("Quarto nao encontrado")
 
