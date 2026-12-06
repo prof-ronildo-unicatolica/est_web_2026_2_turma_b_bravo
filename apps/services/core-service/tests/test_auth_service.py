@@ -54,9 +54,10 @@ class TestRegisterUser:
     def test_email_duplicado_lanca_409(self, db_session, request, fixture_name, _senha):
         existente, _token = request.getfixturevalue(fixture_name)
         total_antes = db_session.query(Usuario).count()
+        duplicado = _novo_usuario(email=existente.email)
 
         with pytest.raises(HTTPException) as exc:
-            register_user(db_session, _novo_usuario(email=existente.email))
+            register_user(db_session, duplicado)
 
         assert exc.value.status_code == 409
         assert exc.value.detail == "Email ja cadastrado no sistema"
@@ -64,9 +65,10 @@ class TestRegisterUser:
 
     def test_registro_duplo_pelo_service_e_rejeitado(self, db_session):
         primeiro = register_user(db_session, _novo_usuario())
+        segundo = _novo_usuario(nome="Outro Nome", senha="xyz")
 
         with pytest.raises(HTTPException) as exc:
-            register_user(db_session, _novo_usuario(nome="Outro Nome", senha="xyz"))
+            register_user(db_session, segundo)
 
         assert exc.value.status_code == 409
         assert db_session.query(Usuario).filter_by(email=NOVO_EMAIL).count() == 1
