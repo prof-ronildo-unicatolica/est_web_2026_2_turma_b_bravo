@@ -79,6 +79,35 @@ class TestRegisterUser:
         assert a.id != b.id
         assert db_session.query(Usuario).count() == 2
 
+    @pytest.mark.parametrize(
+        "variacao", ["NOVO@hotel.com", "Novo@Hotel.com", "nOvO@hotel.COM"]
+    )
+    def test_email_que_so_difere_por_maiusculas_lanca_409(self, db_session, variacao):
+        register_user(db_session, _novo_usuario())
+        duplicado = _novo_usuario(email=variacao, nome="Outra Pessoa")
+
+        with pytest.raises(HTTPException) as exc:
+            register_user(db_session, duplicado)
+
+        assert exc.value.status_code == 409
+        assert db_session.query(Usuario).count() == 1
+
+    def test_email_e_gravado_em_minusculas(self, db_session):
+        usuario = register_user(db_session, _novo_usuario(email="Novo@Hotel.com"))
+
+        assert usuario.email == NOVO_EMAIL
+        assert db_session.get(Usuario, usuario.id).email == NOVO_EMAIL
+
+    def test_conta_antiga_com_maiusculas_bloqueia_novo_registro(self, db_session):
+        # Contas criadas antes da normalizacao podem ter maiusculas no banco.
+        db_session.add(Usuario(nome="Antiga", email="Antiga@Hotel.com", senha_hash="x"))
+        db_session.commit()
+
+        with pytest.raises(HTTPException) as exc:
+            register_user(db_session, _novo_usuario(email="antiga@hotel.com"))
+
+        assert exc.value.status_code == 409
+
 
 class TestAuthenticateUser:
     @pytest.mark.parametrize("fixture_name, senha", USUARIOS_EXISTENTES)
@@ -125,3 +154,14 @@ class TestAuthenticateUser:
             assert resultado is not None and resultado.id == registrado.id
         else:
             assert resultado is None
+
+    @pytest.mark.parametrize(
+        "email_digitado", ["NOVO@hotel.com", "Novo@Hotel.com", NOVO_EMAIL]
+    )
+    def test_login_ignora_maiusculas_do_email(self, db_session, email_digitado):
+        registrado = register_user(db_session, _novo_usuario())
+
+        resultado = authenticate_user(db_session, email_digitado, NOVA_SENHA)
+
+        assert resultado is not None
+        assert resultado.id == registrado.id
