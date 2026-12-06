@@ -90,6 +90,11 @@ jobs:
           echo "==> Verificando código com ESLint..."
           npm run lint
 
+      - name: 🧪 Executar testes (Vitest)
+        run: |
+          echo "==> Executando testes do frontend..."
+          npm test
+
       - name: 🏗️ Executar build de produção (Vite)
         run: |
           echo "==> Gerando build de produção..."
