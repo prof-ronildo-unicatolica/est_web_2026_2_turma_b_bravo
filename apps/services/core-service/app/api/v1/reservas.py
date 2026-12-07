@@ -113,7 +113,7 @@ async def criar_reserva(
 ):
     """Cria uma nova reserva. Calcula o preco e publica evento no RabbitMQ."""
     # Validar quarto existe
-    quarto = db.query(Quarto).get(payload.quarto_id)
+    quarto = db.get(Quarto, payload.quarto_id)
     if not quarto:
         raise HTTPException(status_code=404, detail="Quarto nao encontrado")
 
