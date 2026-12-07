@@ -37,10 +37,13 @@ Para colocar tudo no ar:
 git clone <url-ssh-deste-repositorio>
 cd <pasta-do-repositorio>
 
-# 2. Suba a stack completa (a primeira vez demora alguns minutos)
+# 2. Crie o seu .env (usuários e senhas da stack; o compose não sobe sem ele)
+cp .env.exemplo .env
+
+# 3. Suba a stack completa (a primeira vez demora alguns minutos)
 docker compose up -d --build
 
-# 3. Confirme que a API respondeu
+# 4. Confirme que a API respondeu
 curl http://localhost:8000/health
 ```
 
