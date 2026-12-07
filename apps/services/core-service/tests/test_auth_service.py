@@ -104,9 +104,10 @@ class TestRegisterUser:
         # Contas criadas antes da normalizacao podem ter maiusculas no banco.
         db_session.add(Usuario(nome="Antiga", email="Antiga@Hotel.com", senha_hash="x"))
         db_session.commit()
+        novo = _novo_usuario(email="antiga@hotel.com")
 
         with pytest.raises(HTTPException) as exc:
-            register_user(db_session, _novo_usuario(email="antiga@hotel.com"))
+            register_user(db_session, novo)
 
         assert exc.value.status_code == 409
 
