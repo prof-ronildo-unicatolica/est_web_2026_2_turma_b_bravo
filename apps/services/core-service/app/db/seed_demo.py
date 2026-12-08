@@ -254,11 +254,9 @@ def seed_demo_data(db: Session):
             hotel = Hotel(
                 nome=h_data["nome"],
                 descricao=h_data["descricao"],
-                endereco=h_data["endereco"],
                 cidade_id=cid.id,
                 estrelas=h_data["estrelas"],
-                foto_capa=h_data["capa"],
-                fotos=[h_data["capa"]],
+                imagem_url=h_data["capa"],
             )
             hotel.comodidades = comodidades_objs[:5]
             db.add(hotel)
@@ -274,11 +272,9 @@ def seed_demo_data(db: Session):
                 quarto = Quarto(
                     hotel_id=hotel.id,
                     tipo=q_data["tipo"],
-                    descricao=q_data["desc"],
                     capacidade_adultos=q_data["adultos"],
                     capacidade_criancas=q_data["criancas"],
                     preco_diaria=q_data["preco"],
-                    quantidade_total=8,
                 )
                 db.add(quarto)
                 db.commit()
@@ -300,9 +296,9 @@ def seed_demo_data(db: Session):
                 quarto_id=q1.id,
                 checkin=checkin_futuro,
                 checkout=checkout_futuro,
-                quantidade_hospedes=2,
+                num_adultos=2,
                 status="CONFIRMADA",
-                preco_total=float(q1.preco_diaria) * 3,
+                valor_total=float(q1.preco_diaria) * 3,
                 tipo_tarifa="REEMBOLSAVEL",
             )
             db.add(reserva_demo)
