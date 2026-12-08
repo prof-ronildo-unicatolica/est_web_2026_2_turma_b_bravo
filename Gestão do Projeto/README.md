@@ -41,7 +41,7 @@ Este diretório contém todos os documentos de governança, padrões de código,
 | **MVP** | **S6** | Painel Administrativo & Orquestração | 🟢 Concluído | Dashboard Admin e rotas finais |
 | **Fase 2** | **S7** | Mensageria Assíncrona, Auditoria & CI/CD | 🟢 Concluído | Worker RabbitMQ/MongoDB + GitHub Actions |
 | **Fase 2** | **S8** | Testes E2E, Seed Completo & Release v1.0.0 | 🟡 Em Fase Final | Suíte Pytest Domínio + Seed Banca + Roteiro (PR final em prep.) |
-| **Qualidade** | **Ajustes** | Plano de Qualidade (7 Integrantes) | 🟢 Concluído | 7 PRs mesclados nos 5 eixos (visando Rating A / aguardando reanálise) |
+| **Qualidade** | **Ajustes** | Plano de Qualidade (7 Integrantes) | 🟢 Concluído | PRs #59–#68 mesclados nos 5 eixos (issues #54–#58 fechadas; visando Rating A na reanálise) |
 
 ---
 

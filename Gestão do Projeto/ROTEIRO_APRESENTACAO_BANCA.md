@@ -14,14 +14,14 @@
 O **StayFlow** é uma solução web *full stack* corporativa para gestão distribuída de redes hoteleiras e experiência do hóspede, concebida ao longo de 8 Sprints de desenvolvimento ágil com entregas incrementais.
 
 A plataforma implementa uma arquitetura orientada a serviços em **Monorepo**, combinando:
-* **Frontend SPA:** React 18 + Vite + Bootstrap 5 + CSS Custom Tokens.
+* **Frontend SPA:** React 18 + Vite + CSS Vanilla (Custom Tokens) + Lucide Icons.
 * **Backend API Gateway & Core:** FastAPI (Python 3.10/3.12) + SQLAlchemy 2.0 ORM + Pydantic v2 + Alembic.
 * **Persistência Poliglota:**
   * **PostgreSQL:** Transações relacionais consistentes (Cidades, Hotéis, Quartos, Reservas, Tarifas e Usuários).
   * **MongoDB:** Persistência NoSQL orientada a documentos para trilhas de auditoria assíncrona.
 * **Mensageria Assíncrona Distribuída:** Broker **RabbitMQ** com filas duráveis (`audit.logs`) consumidas por Worker assíncrono Python (`aio-pika`).
-* **Qualidade e Confiabilidade:** Correções e refatorações aplicadas nos 5 eixos do SonarQube (Confiabilidade, Manutenibilidade, Complexidade, Razão de Testes RNFO07 e Segurança), visando elevação para **Rating A** (aguardando reanálise da banca).
-* **CI/CD Automatizado:** Pipeline de integração contínua via **GitHub Actions** com Ruff, ESLint e Pytest.
+* **Qualidade e Confiabilidade:** Correções e refatorações aplicadas nos 5 eixos do SonarQube (Confiabilidade, Manutenibilidade, Complexidade, Razão de Testes RNFO07 e Segurança), visando elevação para **Rating A** (aguardando reanálise).
+* **CI/CD Automatizado:** Pipeline de integração contínua via **GitHub Actions** com Ruff, Pytest, ESLint, Vitest e build Vite.
 * **Orquestração e Contêineres:** **Docker Compose** orquestrando toda a infraestrutura e microsserviços.
 
 ---
@@ -60,7 +60,7 @@ A plataforma implementa uma arquitetura orientada a serviços em **Monorepo**, c
    * Tokens JWT com tempo de expiração e claims de perfil.
    * Injeção de dependências FastAPI (`get_current_user`, `get_current_admin` com HTTP 403 Forbidden para não-administradores).
 3. **Pipeline de Integração Contínua (CI/CD):**
-   * Validação a cada Pull Request no GitHub Actions: Linter Ruff, Pytest com banco em memória, ESLint e Vite Build com Quality Gate bloqueante.
+   * Validação a cada Pull Request no GitHub Actions: Linter Ruff, Pytest com banco em memória, ESLint, Vitest e Vite Build com Quality Gate bloqueante.
 
 ---
 
@@ -104,14 +104,14 @@ A plataforma implementa uma arquitetura orientada a serviços em **Monorepo**, c
      * **Manutenibilidade:** Padronização e documentação de todas as exceções HTTP no Swagger (`responses={400: ..., 404: ...}`) e centralização de constantes literais.
      * **Complexidade Cognitiva:** Modularização de componentes JSX (`AdminDashboard`, `CheckoutPage`, `HotelDetailPage`) e decomposição da inicialização do banco de dados.
      * **Testes Automatizados:** Cumprimento da razão de testes e do requisito **RNFO07** (mínimo de 70% de cobertura na camada de serviços do backend, com gate automatizado no CI).
-     * **Segurança:** Hardening do Dockerfile (cópias direcionadas de contexto), criação de `.dockerignore` dedicado para exclusão de arquivos sensíveis e parametrização de variáveis via `.env.exemplo`.
+     * **Segurança:** Hardening do Dockerfile do backend (cópias direcionadas de contexto), criação de `.dockerignore` dedicado para exclusão de arquivos sensíveis e template de variáveis via `.env.exemplo` (mantendo fallbacks locais de desenvolvimento no `docker-compose.yml`).
 2. **Governança Git:**
    * Anel fechado de Code Review entre os 7 integrantes, 100% de conformidade com Conventional Commits e zero commits diretos na `main` ou `develop`.
 
 ---
 
 ### 🔹 Bloco 5 — Conclusão e Considerações Finais (2 minutos)
-1. **Síntese dos Resultados:** Todas as 8 Sprints e critérios de aceite entregues com estabilidade total da stack.
+1. **Síntese dos Resultados:** Sprints 1 a 7 concluídas e Sprint 8 em consolidação final para a release `v1.0.0`, com estabilidade da stack.
 2. **Desafios Superados:** Integração poliglota (SQL + NoSQL + Mensageria) e manutenção de cobertura de testes em equipe de 7 colaboradores.
 3. **Abertura para Perguntas da Banca Avaliadora.**
 
@@ -159,10 +159,10 @@ docker compose exec core-service python -m app.db.seed_demo
 
 | Métrica | Valor Consolidado |
 |---|---|
-| **Sprints Executadas** | **8 de 8 (100% Concluído)** |
+| **Sprints Executadas** | **7 concluídas + Sprint 8 em fase final** (PR final para `main` pendente) |
 | **Integrantes com Contribuições Ativas** | **7 de 7 (100% Equidade)** |
-| **Pull Requests Revisados e Mesclados** | **38 Pull Requests** (e PR #69 em revisão) |
-| **Plano de Qualidade SonarQube** | **Correções nos 5 eixos aplicadas** (visando Rating A / aguardando reanálise) |
+| **Pull Requests Revisados e Mesclados** | **44 Pull Requests** (com PR #69 e demais PRs abertos em revisão) |
+| **Plano de Qualidade SonarQube** | **Correções nos 5 eixos aplicadas** (issues #54–#58 fechadas; visando Rating A na reanálise) |
 | **Cobertura da Camada de Serviços** | **≥ 70% (Requisito RNFO07 Atendido)** |
 | **Pipeline de CI/CD** | **GitHub Actions Automatizado e 100% Verde** |
 
