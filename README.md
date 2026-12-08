@@ -53,6 +53,14 @@ curl http://localhost:8000/health
 | API + Swagger | http://localhost:8000/docs |
 | Painel do RabbitMQ | http://localhost:15672 |
 
+O usuário e a senha do painel do RabbitMQ são os valores de `RABBITMQ_USER` e
+`RABBITMQ_PASSWORD` do seu `.env`.
+
+> Já tinha subido a stack antes de existir o `.env`? Os volumes do PostgreSQL e do
+> MongoDB guardam o usuário e a senha antigos, e a API não consegue conectar com os
+> novos. Recrie os volumes com `docker compose down -v` (apaga os dados locais) e suba
+> de novo.
+
 📖 **Passo a passo completo** — pré-requisitos de instalação, como rodar o backend fora
 do Docker, o que já vem pronto e solução de problemas comuns:
 [**Guia de Primeiros Passos**](https://github.com/prof-ronildo-unicatolica/estagio-desenvolvimento-web/blob/main/docs/04_guias_tutoriais/guia_primeiros_passos.md)
