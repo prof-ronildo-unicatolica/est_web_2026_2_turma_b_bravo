@@ -103,10 +103,10 @@ A plataforma implementa uma arquitetura orientada a serviços em **Monorepo**, c
      * **Confiabilidade:** Eliminação de `datetime.utcnow()` legado no backend, repasse correto de `asyncio.CancelledError` no worker de auditoria e botões HTML com `type` explícito no frontend.
      * **Manutenibilidade:** Padronização e documentação de todas as exceções HTTP no Swagger (`responses={400: ..., 404: ...}`) e centralização de constantes literais.
      * **Complexidade Cognitiva:** Modularização de componentes JSX (`AdminDashboard`, `CheckoutPage`, `HotelDetailPage`) e decomposição da inicialização do banco de dados.
-     * **Testes Automatizados:** Cumprimento da razão de testes e do requisito **RNFO07** (mínimo de 70% de cobertura na camada de serviços do backend, com gate automatizado no CI).
+     * **Testes Automatizados:** Validação da cobertura de testes da camada de serviços do backend, com meta mínima de 70%, conforme requisito **RNFO07** e gate automatizado no CI.
      * **Segurança:** Hardening do Dockerfile do backend (cópias direcionadas de contexto), criação de `.dockerignore` dedicado para exclusão de arquivos sensíveis e template de variáveis via `.env.exemplo` (mantendo fallbacks locais de desenvolvimento no `docker-compose.yml`).
 2. **Governança Git:**
-   * Anel fechado de Code Review entre os 7 integrantes, 100% de conformidade com Conventional Commits e zero commits diretos na `main` ou `develop`.
+   * Processo de Code Review entre os 7 integrantes, adoção de Conventional Commits e integração de alterações por meio de Pull Requests.
 
 ---
 
@@ -160,9 +160,9 @@ docker compose exec core-service python -m app.db.seed_demo
 | Métrica | Valor Consolidado |
 |---|---|
 | **Sprints Executadas** | **7 concluídas + Sprint 8 em fase final** (PR final para `main` pendente) |
-| **Integrantes com Contribuições Ativas** | **7 de 7 (100% Equidade)** |
-| **Pull Requests Revisados e Mesclados** | **44 Pull Requests** (com PR #69 e demais PRs abertos em revisão) |
+| **Integrantes com Contribuições Ativas** | **7 integrantes** |
+| **Pull Requests Revisados e Mesclados** | Conforme histórico atualizado do GitHub (PR #69 em revisão) |
 | **Plano de Qualidade SonarQube** | **Correções nos 5 eixos aplicadas** (issues #54–#58 fechadas; visando Rating A na reanálise) |
-| **Cobertura da Camada de Serviços** | **≥ 70% (Requisito RNFO07 Atendido)** |
-| **Pipeline de CI/CD** | **GitHub Actions Automatizado e 100% Verde** |
+| **Cobertura da Camada de Serviços** | **Meta ≥ 70%**, conforme requisito RNFO07 |
+| **Pipeline de CI/CD** | **GitHub Actions Automatizado** |
 
