@@ -54,9 +54,10 @@ class TestRegisterUser:
     def test_email_duplicado_lanca_409(self, db_session, request, fixture_name, _senha):
         existente, _token = request.getfixturevalue(fixture_name)
         total_antes = db_session.query(Usuario).count()
+        duplicado = _novo_usuario(email=existente.email)
 
         with pytest.raises(HTTPException) as exc:
-            register_user(db_session, _novo_usuario(email=existente.email))
+            register_user(db_session, duplicado)
 
         assert exc.value.status_code == 409
         assert exc.value.detail == "Email ja cadastrado no sistema"
@@ -64,9 +65,10 @@ class TestRegisterUser:
 
     def test_registro_duplo_pelo_service_e_rejeitado(self, db_session):
         primeiro = register_user(db_session, _novo_usuario())
+        segundo = _novo_usuario(nome="Outro Nome", senha="xyz")
 
         with pytest.raises(HTTPException) as exc:
-            register_user(db_session, _novo_usuario(nome="Outro Nome", senha="xyz"))
+            register_user(db_session, segundo)
 
         assert exc.value.status_code == 409
         assert db_session.query(Usuario).filter_by(email=NOVO_EMAIL).count() == 1
@@ -78,6 +80,36 @@ class TestRegisterUser:
 
         assert a.id != b.id
         assert db_session.query(Usuario).count() == 2
+
+    @pytest.mark.parametrize(
+        "variacao", ["NOVO@hotel.com", "Novo@Hotel.com", "nOvO@hotel.COM"]
+    )
+    def test_email_que_so_difere_por_maiusculas_lanca_409(self, db_session, variacao):
+        register_user(db_session, _novo_usuario())
+        duplicado = _novo_usuario(email=variacao, nome="Outra Pessoa")
+
+        with pytest.raises(HTTPException) as exc:
+            register_user(db_session, duplicado)
+
+        assert exc.value.status_code == 409
+        assert db_session.query(Usuario).count() == 1
+
+    def test_email_e_gravado_em_minusculas(self, db_session):
+        usuario = register_user(db_session, _novo_usuario(email="Novo@Hotel.com"))
+
+        assert usuario.email == NOVO_EMAIL
+        assert db_session.get(Usuario, usuario.id).email == NOVO_EMAIL
+
+    def test_conta_antiga_com_maiusculas_bloqueia_novo_registro(self, db_session):
+        # Contas criadas antes da normalizacao podem ter maiusculas no banco.
+        db_session.add(Usuario(nome="Antiga", email="Antiga@Hotel.com", senha_hash="x"))
+        db_session.commit()
+        novo = _novo_usuario(email="antiga@hotel.com")
+
+        with pytest.raises(HTTPException) as exc:
+            register_user(db_session, novo)
+
+        assert exc.value.status_code == 409
 
 
 class TestAuthenticateUser:
@@ -125,3 +157,14 @@ class TestAuthenticateUser:
             assert resultado is not None and resultado.id == registrado.id
         else:
             assert resultado is None
+
+    @pytest.mark.parametrize(
+        "email_digitado", ["NOVO@hotel.com", "Novo@Hotel.com", NOVO_EMAIL]
+    )
+    def test_login_ignora_maiusculas_do_email(self, db_session, email_digitado):
+        registrado = register_user(db_session, _novo_usuario())
+
+        resultado = authenticate_user(db_session, email_digitado, NOVA_SENHA)
+
+        assert resultado is not None
+        assert resultado.id == registrado.id

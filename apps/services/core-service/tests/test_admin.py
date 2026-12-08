@@ -4,7 +4,9 @@ Cobre:
 - Protecao do router: 401 sem token e 403 para usuario cliente
 - CRUD de cidades e os 404 lancados para recursos inexistentes
 - Sanitizacao de referencias no corpo (400) em hoteis, quartos e tarifas
+- Caminho feliz dos CRUDs de quartos, comodidades, servicos e tarifas
 - Presenca dos status de erro documentados no schema OpenAPI (Swagger)
+- Consulta de logs de auditoria: validacao do limite e fallback sem MongoDB
 """
 
 import pytest
@@ -13,6 +15,7 @@ from app.core.config import settings
 from app.models.cidade import Cidade
 from app.models.comodidade import Comodidade
 from app.models.hotel import Hotel
+from app.models.quarto import Quarto
 
 ADMIN = f"{settings.API_V1_STR}/admin"
 HOTEIS = f"{settings.API_V1_STR}/hoteis"
@@ -239,6 +242,141 @@ def test_criar_tarifa_com_hotel_inexistente_retorna_400(client, admin_headers):
     assert response.status_code == 400
 
 
+# ──── QUARTOS (atualizar, listar e excluir) ────────────────────────────────
+
+
+@pytest.fixture
+def quarto(db_session, hotel):
+    entidade = Quarto(
+        hotel_id=hotel.id,
+        tipo="Casal",
+        capacidade_adultos=2,
+        capacidade_criancas=1,
+        preco_diaria=200.0,
+    )
+    db_session.add(entidade)
+    db_session.commit()
+    db_session.refresh(entidade)
+    return entidade
+
+
+def test_atualizar_quarto_altera_apenas_os_campos_enviados(
+    client, admin_headers, quarto
+):
+    response = client.put(
+        f"{ADMIN}/quartos/{quarto.id}",
+        json={"preco_diaria": 260.0},
+        headers=admin_headers,
+    )
+
+    assert response.status_code == 200
+    corpo = response.json()
+    assert corpo["preco_diaria"] == 260.0
+    assert corpo["tipo"] == "Casal"
+    assert corpo["capacidade_criancas"] == 1
+
+
+def test_atualizar_quarto_inexistente_retorna_404(client, admin_headers):
+    response = client.put(
+        f"{ADMIN}/quartos/9999", json={"tipo": "Nada"}, headers=admin_headers
+    )
+    assert response.status_code == 404
+    assert response.json()["detail"] == "Quarto nao encontrado"
+
+
+def test_listar_quartos_filtra_por_hotel(
+    client, admin_headers, db_session, cidade, quarto
+):
+    outro_hotel = Hotel(nome="Outro Hotel", estrelas=3, cidade_id=cidade.id)
+    db_session.add(outro_hotel)
+    db_session.commit()
+    db_session.add(Quarto(hotel_id=outro_hotel.id, tipo="Solteiro", preco_diaria=90.0))
+    db_session.commit()
+
+    todos = client.get(f"{ADMIN}/quartos", headers=admin_headers)
+    filtrados = client.get(
+        f"{ADMIN}/quartos", params={"hotel_id": quarto.hotel_id}, headers=admin_headers
+    )
+
+    assert len(todos.json()) == 2
+    assert [q["id"] for q in filtrados.json()] == [quarto.id]
+
+
+def test_excluir_quarto_remove_da_listagem(client, admin_headers, quarto):
+    excluido = client.delete(f"{ADMIN}/quartos/{quarto.id}", headers=admin_headers)
+
+    assert excluido.status_code == 204
+    assert client.get(f"{ADMIN}/quartos", headers=admin_headers).json() == []
+
+
+# ──── COMODIDADES, SERVICOS E TARIFAS (caminho feliz) ──────────────────────
+
+
+def test_crud_comodidade_usa_icone_padrao_e_lista_por_nome(client, admin_headers):
+    piscina = client.post(
+        f"{ADMIN}/comodidades", json={"nome": "Piscina"}, headers=admin_headers
+    )
+    client.post(
+        f"{ADMIN}/comodidades",
+        json={"nome": "Academia", "icone": "dumbbell"},
+        headers=admin_headers,
+    )
+    assert piscina.status_code == 201
+    assert piscina.json()["icone"] == "star"
+
+    listagem = client.get(f"{ADMIN}/comodidades", headers=admin_headers)
+    assert [c["nome"] for c in listagem.json()] == ["Academia", "Piscina"]
+
+    excluida = client.delete(
+        f"{ADMIN}/comodidades/{piscina.json()['id']}", headers=admin_headers
+    )
+    assert excluida.status_code == 204
+    restantes = client.get(f"{ADMIN}/comodidades", headers=admin_headers).json()
+    assert [c["nome"] for c in restantes] == ["Academia"]
+
+
+def test_crud_servico_adicional(client, admin_headers):
+    criado = client.post(
+        f"{ADMIN}/servicos",
+        json={"nome": "Cafe da manha", "preco": 35.0},
+        headers=admin_headers,
+    )
+    assert criado.status_code == 201
+    assert criado.json()["descricao"] is None
+    servico_id = criado.json()["id"]
+
+    listagem = client.get(f"{ADMIN}/servicos", headers=admin_headers)
+    assert [s["id"] for s in listagem.json()] == [servico_id]
+
+    excluido = client.delete(f"{ADMIN}/servicos/{servico_id}", headers=admin_headers)
+    assert excluido.status_code == 204
+    assert client.get(f"{ADMIN}/servicos", headers=admin_headers).json() == []
+
+
+def test_listar_tarifas_ordena_por_inicio_e_excluir_remove(client, admin_headers):
+    def criar(nome: str, inicio: str, fim: str) -> int:
+        payload = {
+            "nome": nome,
+            "data_inicio": inicio,
+            "data_fim": fim,
+            "multiplicador": 1.2,
+        }
+        resposta = client.post(f"{ADMIN}/tarifas", json=payload, headers=admin_headers)
+        assert resposta.status_code == 201
+        return resposta.json()["id"]
+
+    carnaval = criar("Carnaval", "2027-02-13", "2027-02-18")
+    reveillon = criar("Reveillon", "2026-12-28", "2027-01-02")
+
+    listagem = client.get(f"{ADMIN}/tarifas", headers=admin_headers)
+    assert [t["id"] for t in listagem.json()] == [reveillon, carnaval]
+
+    excluida = client.delete(f"{ADMIN}/tarifas/{carnaval}", headers=admin_headers)
+    assert excluida.status_code == 204
+    restantes = client.get(f"{ADMIN}/tarifas", headers=admin_headers).json()
+    assert [t["id"] for t in restantes] == [reveillon]
+
+
 # ──── ROTA PUBLICA DE HOTEIS ────────────────────────────────────────────────
 
 
@@ -281,3 +419,78 @@ def test_openapi_documenta_erros_das_rotas_admin(client):
 def test_openapi_documenta_404_do_detalhe_publico_de_hotel(client):
     paths = client.get(f"{settings.API_V1_STR}/openapi.json").json()["paths"]
     assert "404" in paths[f"{HOTEIS}/{{hotel_id}}"]["get"]["responses"]
+
+
+# ──── LOGS DE AUDITORIA (MONGODB) ──────────────────────────────────────────
+
+
+class _MongoFalso:
+    """Substitui o AsyncIOMotorClient: guarda o limite pedido e devolve eventos fixos."""
+
+    limite_recebido: int | None = None
+
+    def __init__(self, *args, **kwargs):
+        self.eventos = [
+            {"evento": "reserva.criada", "timestamp": "2026-12-01T10:00:00"}
+        ]
+
+    def __getitem__(self, nome):
+        return self
+
+    def find(self, *args, **kwargs):
+        return self
+
+    def sort(self, *args, **kwargs):
+        return self
+
+    def limit(self, limite):
+        type(self).limite_recebido = limite
+        return self
+
+    async def to_list(self, length):
+        return self.eventos[:length]
+
+
+class _MongoIndisponivel:
+    def __init__(self, *args, **kwargs):
+        raise ConnectionError("mongodb fora do ar")
+
+
+@pytest.mark.parametrize("limite", [0, -1, 201])
+def test_logs_com_limite_fora_do_intervalo_retorna_422(client, admin_headers, limite):
+    response = client.get(
+        f"{ADMIN}/logs", params={"limite": limite}, headers=admin_headers
+    )
+    assert response.status_code == 422
+
+
+def test_logs_repassa_o_limite_ao_mongodb(client, admin_headers, monkeypatch):
+    monkeypatch.setattr("motor.motor_asyncio.AsyncIOMotorClient", _MongoFalso)
+
+    response = client.get(
+        f"{ADMIN}/logs", params={"limite": 200}, headers=admin_headers
+    )
+
+    assert response.status_code == 200
+    assert response.json()[0]["evento"] == "reserva.criada"
+    assert _MongoFalso.limite_recebido == 200
+
+
+def test_logs_sem_limite_informado_usa_o_padrao(client, admin_headers, monkeypatch):
+    monkeypatch.setattr("motor.motor_asyncio.AsyncIOMotorClient", _MongoFalso)
+
+    response = client.get(f"{ADMIN}/logs", headers=admin_headers)
+
+    assert response.status_code == 200
+    assert _MongoFalso.limite_recebido == 50
+
+
+def test_logs_com_mongodb_indisponivel_retorna_aviso(
+    client, admin_headers, monkeypatch
+):
+    monkeypatch.setattr("motor.motor_asyncio.AsyncIOMotorClient", _MongoIndisponivel)
+
+    response = client.get(f"{ADMIN}/logs", headers=admin_headers)
+
+    assert response.status_code == 200
+    assert response.json()[0]["evento"] == "aviso.mongodb_offline"

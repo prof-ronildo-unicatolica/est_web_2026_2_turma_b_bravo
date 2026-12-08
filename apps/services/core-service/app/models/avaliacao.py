@@ -10,6 +10,7 @@ from sqlalchemy import DateTime, ForeignKey, Integer, Text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.tempo import utc_agora
 from app.models.tutorial import Base
 
 
@@ -32,7 +33,7 @@ class Avaliacao(Base):
     nota: Mapped[int] = mapped_column(Integer, nullable=False)  # 1 a 5
     comentario: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.utcnow, nullable=False
+        DateTime, default=utc_agora, nullable=False
     )
 
     # Relacionamentos

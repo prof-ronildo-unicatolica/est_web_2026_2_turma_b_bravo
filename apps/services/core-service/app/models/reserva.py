@@ -22,6 +22,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from app.core.tempo import utc_agora
 from app.models.tutorial import Base
 
 # Tabela Associativa N:M entre Reserva e ServicoAdicional
@@ -88,7 +89,7 @@ class Reserva(Base):
 
     # Timestamps
     created_at: Mapped[datetime] = mapped_column(
-        DateTime, default=datetime.utcnow, nullable=False
+        DateTime, default=utc_agora, nullable=False
     )
 
     # Relacionamentos
@@ -102,4 +103,6 @@ class Reserva(Base):
     )
 
     def __repr__(self) -> str:
-        return f"<Reserva(id={self.id}, status='{self.status}', valor={self.valor_total})>"
+        return (
+            f"<Reserva(id={self.id}, status='{self.status}', valor={self.valor_total})>"
+        )
