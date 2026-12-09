@@ -37,10 +37,13 @@ Para colocar tudo no ar:
 git clone <url-ssh-deste-repositorio>
 cd <pasta-do-repositorio>
 
-# 2. Suba a stack completa (a primeira vez demora alguns minutos)
+# 2. Crie o seu .env (usuários e senhas da stack; o compose não sobe sem ele)
+cp .env.exemplo .env
+
+# 3. Suba a stack completa (a primeira vez demora alguns minutos)
 docker compose up -d --build
 
-# 3. Confirme que a API respondeu
+# 4. Confirme que a API respondeu
 curl http://localhost:8000/health
 ```
 
@@ -49,6 +52,14 @@ curl http://localhost:8000/health
 | Frontend | http://localhost:5173 |
 | API + Swagger | http://localhost:8000/docs |
 | Painel do RabbitMQ | http://localhost:15672 |
+
+O usuário e a senha do painel do RabbitMQ são os valores de `RABBITMQ_USER` e
+`RABBITMQ_PASSWORD` do seu `.env`.
+
+> Já tinha subido a stack antes de existir o `.env`? Os volumes do PostgreSQL e do
+> MongoDB guardam o usuário e a senha antigos, e a API não consegue conectar com os
+> novos. Recrie os volumes com `docker compose down -v` (apaga os dados locais) e suba
+> de novo.
 
 📖 **Passo a passo completo** — pré-requisitos de instalação, como rodar o backend fora
 do Docker, o que já vem pronto e solução de problemas comuns:
