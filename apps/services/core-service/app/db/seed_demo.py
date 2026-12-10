@@ -27,10 +27,15 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(me
 logger = logging.getLogger("seed_demo")
 
 
-def seed_demo_data(db: Session):
-    logger.info("Iniciando carga de dados realista para a banca avaliadora...")
+def _salvar(db: Session, registro):
+    """Persiste o registro e devolve a instancia atualizada pelo banco."""
+    db.add(registro)
+    db.commit()
+    db.refresh(registro)
+    return registro
 
-    # 1. Usuários
+
+def _seed_usuarios(db: Session) -> dict[str, Usuario]:
     usuarios_data = [
         {
             "nome": "Prof. Ronildo (Avaliador)",
@@ -62,19 +67,22 @@ def seed_demo_data(db: Session):
     for u in usuarios_data:
         usr = db.query(Usuario).filter(Usuario.email == u["email"]).first()
         if not usr:
-            usr = Usuario(
-                nome=u["nome"],
-                email=u["email"],
-                senha_hash=get_password_hash(u["senha"]),
-                is_admin=u["admin"],
+            usr = _salvar(
+                db,
+                Usuario(
+                    nome=u["nome"],
+                    email=u["email"],
+                    senha_hash=get_password_hash(u["senha"]),
+                    is_admin=u["admin"],
+                ),
             )
-            db.add(usr)
-            db.commit()
-            db.refresh(usr)
-            logger.info(f"Usuário criado: {u['email']} (Admin: {u['admin']})")
+            logger.info("Usuário criado: %s (Admin: %s)", u["email"], u["admin"])
         usuarios_criados[u["email"]] = usr
+    return usuarios_criados
 
-    # 2. Cidades do Ceará (foco acadêmico Unicatólica)
+
+def _seed_cidades(db: Session) -> dict[str, Cidade]:
+    # Cidades do Ceará (foco acadêmico Unicatólica)
     cidades_data = [
         ("Quixadá", "CE"),
         ("Fortaleza", "CE"),
@@ -87,14 +95,13 @@ def seed_demo_data(db: Session):
     for nome, estado in cidades_data:
         cid = db.query(Cidade).filter(Cidade.nome == nome, Cidade.estado == estado).first()
         if not cid:
-            cid = Cidade(nome=nome, estado=estado)
-            db.add(cid)
-            db.commit()
-            db.refresh(cid)
-            logger.info(f"Cidade criada: {nome}/{estado}")
+            cid = _salvar(db, Cidade(nome=nome, estado=estado))
+            logger.info("Cidade criada: %s/%s", nome, estado)
         cidades_criadas[nome] = cid
+    return cidades_criadas
 
-    # 3. Comodidades e Serviços Adicionais
+
+def _seed_comodidades(db: Session) -> list[Comodidade]:
     comodidades_nomes = [
         "Wi-Fi de Alta Velocidade",
         "Piscina com Borda Infinita",
@@ -109,12 +116,12 @@ def seed_demo_data(db: Session):
     for nome_comod in comodidades_nomes:
         comod = db.query(Comodidade).filter(Comodidade.nome == nome_comod).first()
         if not comod:
-            comod = Comodidade(nome=nome_comod, icone="check-circle")
-            db.add(comod)
-            db.commit()
-            db.refresh(comod)
+            comod = _salvar(db, Comodidade(nome=nome_comod, icone="check-circle"))
         comodidades_objs.append(comod)
+    return comodidades_objs
 
+
+def _seed_servicos(db: Session) -> None:
     servicos_dados = [
         {
             "nome": "Café da Manhã Colonial",
@@ -135,32 +142,82 @@ def seed_demo_data(db: Session):
     for s_data in servicos_dados:
         serv = db.query(ServicoAdicional).filter(ServicoAdicional.nome == s_data["nome"]).first()
         if not serv:
-            serv = ServicoAdicional(
-                nome=s_data["nome"],
-                preco=s_data["preco"],
-                descricao=s_data["descricao"],
+            serv = _salvar(
+                db,
+                ServicoAdicional(
+                    nome=s_data["nome"],
+                    preco=s_data["preco"],
+                    descricao=s_data["descricao"],
+                ),
             )
-            db.add(serv)
-            db.commit()
-            db.refresh(serv)
-            logger.info(f"Serviço adicional criado: {serv.nome} (R$ {serv.preco})")
+            logger.info(
+                "Serviço adicional criado: %s (R$ %s)", serv.nome, serv.preco
+            )
 
-    # 4. Tarifas de Temporada (Precificação Dinâmica)
-    tarifa_alta = db.query(TarifaTemporada).filter(TarifaTemporada.nome == "Alta Temporada Verão").first()
-    if not tarifa_alta:
-        tarifa_alta = TarifaTemporada(
-            nome="Alta Temporada Verão",
+
+def _seed_tarifa_alta_temporada(db: Session) -> None:
+    # Tarifa de Temporada (Precificação Dinâmica)
+    nome = "Alta Temporada Verão"
+    if db.query(TarifaTemporada).filter(TarifaTemporada.nome == nome).first():
+        return
+    _salvar(
+        db,
+        TarifaTemporada(
+            nome=nome,
             data_inicio=date(2027, 1, 1),
             data_fim=date(2027, 2, 28),
             multiplicador=1.25,
             hotel_id=None,
-        )
-        db.add(tarifa_alta)
-        db.commit()
-        db.refresh(tarifa_alta)
-        logger.info("Tarifa de temporada criada: Alta Temporada Verão (+25%)")
+        ),
+    )
+    logger.info("Tarifa de temporada criada: %s (+25%%)", nome)
 
-    # 5. Hotéis com Imagens Realistas
+
+def _obter_ou_criar_hotel(
+    db: Session, h_data: dict, cidade: Cidade, comodidades: list[Comodidade]
+) -> Hotel:
+    hotel = db.query(Hotel).filter(Hotel.nome == h_data["nome"]).first()
+    if hotel:
+        return hotel
+    hotel = Hotel(
+        nome=h_data["nome"],
+        descricao=h_data["descricao"],
+        cidade_id=cidade.id,
+        estrelas=h_data["estrelas"],
+        imagem_url=h_data["capa"],
+    )
+    hotel.comodidades = comodidades[:5]
+    _salvar(db, hotel)
+    logger.info("Hotel criado: %s em %s", hotel.nome, cidade.nome)
+    return hotel
+
+
+def _obter_ou_criar_quarto(db: Session, hotel: Hotel, q_data: dict) -> Quarto:
+    quarto = (
+        db.query(Quarto)
+        .filter(Quarto.hotel_id == hotel.id, Quarto.tipo == q_data["tipo"])
+        .first()
+    )
+    if quarto:
+        return quarto
+    quarto = _salvar(
+        db,
+        Quarto(
+            hotel_id=hotel.id,
+            tipo=q_data["tipo"],
+            capacidade_adultos=q_data["adultos"],
+            capacidade_criancas=q_data["criancas"],
+            preco_diaria=q_data["preco"],
+        ),
+    )
+    logger.info("Quarto criado: %s (R$ %s/dia)", quarto.tipo, quarto.preco_diaria)
+    return quarto
+
+
+def _seed_hoteis_e_quartos(
+    db: Session, cidades: dict[str, Cidade], comodidades: list[Comodidade]
+) -> list[Quarto]:
+    # Hotéis com Imagens Realistas
     hoteis_dados = [
         {
             "nome": "Monólitos Resort & Spa",
@@ -248,63 +305,45 @@ def seed_demo_data(db: Session):
 
     quartos_criados = []
     for h_data in hoteis_dados:
-        cid = cidades_criadas[h_data["cidade"]]
-        hotel = db.query(Hotel).filter(Hotel.nome == h_data["nome"]).first()
-        if not hotel:
-            hotel = Hotel(
-                nome=h_data["nome"],
-                descricao=h_data["descricao"],
-                cidade_id=cid.id,
-                estrelas=h_data["estrelas"],
-                imagem_url=h_data["capa"],
-            )
-            hotel.comodidades = comodidades_objs[:5]
-            db.add(hotel)
-            db.commit()
-            db.refresh(hotel)
-            logger.info(f"Hotel criado: {hotel.nome} em {cid.nome}")
-
+        hotel = _obter_ou_criar_hotel(db, h_data, cidades[h_data["cidade"]], comodidades)
         for q_data in h_data["quartos"]:
-            quarto = db.query(Quarto).filter(
-                Quarto.hotel_id == hotel.id, Quarto.tipo == q_data["tipo"]
-            ).first()
-            if not quarto:
-                quarto = Quarto(
-                    hotel_id=hotel.id,
-                    tipo=q_data["tipo"],
-                    capacidade_adultos=q_data["adultos"],
-                    capacidade_criancas=q_data["criancas"],
-                    preco_diaria=q_data["preco"],
-                )
-                db.add(quarto)
-                db.commit()
-                db.refresh(quarto)
-                logger.info(f"Quarto criado: {quarto.tipo} (R$ {quarto.preco_diaria}/dia)")
-            quartos_criados.append(quarto)
+            quartos_criados.append(_obter_ou_criar_quarto(db, hotel, q_data))
+    return quartos_criados
 
-    # 6. Reservas Fictícias Demonstrativas
-    cliente_paula = usuarios_criados["paula@hotel.com"]
-    if quartos_criados:
-        q1 = quartos_criados[0]
-        checkin_futuro = date.today() + timedelta(days=15)
-        checkout_futuro = date.today() + timedelta(days=18)
 
-        res_existente = db.query(Reserva).filter(Reserva.usuario_id == cliente_paula.id).first()
-        if not res_existente:
-            reserva_demo = Reserva(
-                usuario_id=cliente_paula.id,
-                quarto_id=q1.id,
-                checkin=checkin_futuro,
-                checkout=checkout_futuro,
-                num_adultos=2,
-                status="CONFIRMADA",
-                valor_total=float(q1.preco_diaria) * 3,
-                tipo_tarifa="REEMBOLSAVEL",
-            )
-            db.add(reserva_demo)
-            db.commit()
-            db.refresh(reserva_demo)
-            logger.info(f"Reserva demonstrativa criada para Paula Mendes (ID: {reserva_demo.id})")
+def _seed_reserva_demo(db: Session, cliente: Usuario, quarto: Quarto) -> None:
+    # Reserva fictícia demonstrativa (uma só por cliente)
+    if db.query(Reserva).filter(Reserva.usuario_id == cliente.id).first():
+        return
+    reserva_demo = _salvar(
+        db,
+        Reserva(
+            usuario_id=cliente.id,
+            quarto_id=quarto.id,
+            checkin=date.today() + timedelta(days=15),
+            checkout=date.today() + timedelta(days=18),
+            num_adultos=2,
+            status="CONFIRMADA",
+            valor_total=float(quarto.preco_diaria) * 3,
+            tipo_tarifa="REEMBOLSAVEL",
+        ),
+    )
+    logger.info(
+        "Reserva demonstrativa criada para %s (ID: %s)", cliente.nome, reserva_demo.id
+    )
+
+
+def seed_demo_data(db: Session):
+    logger.info("Iniciando carga de dados realista para a banca avaliadora...")
+
+    usuarios = _seed_usuarios(db)
+    cidades = _seed_cidades(db)
+    comodidades = _seed_comodidades(db)
+    _seed_servicos(db)
+    _seed_tarifa_alta_temporada(db)
+    quartos = _seed_hoteis_e_quartos(db, cidades, comodidades)
+    if quartos:
+        _seed_reserva_demo(db, usuarios["paula@hotel.com"], quartos[0])
 
     logger.info("✅ Carga de dados realista finalizada com 100% de sucesso!")
 
