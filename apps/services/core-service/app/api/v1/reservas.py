@@ -1,7 +1,8 @@
 """Rotas de reservas — criacao, consulta, listagem e cancelamento.
 
 Endpoints:
-- POST /reservas: Cria reserva (calcula preco, status=CONFIRMADA)
+- POST /reservas: Cria reserva (calcula preco, status=CONFIRMADA; 409 se o
+  quarto ja estiver reservado no periodo)
 - GET /reservas/{id}: Consulta status de uma reserva
 - GET /reservas/minhas: Lista reservas do usuario autenticado
 - POST /reservas/{id}/cancelar: Cancela reserva com regras de multa
@@ -37,6 +38,7 @@ RESP_400_DADOS_INVALIDOS = {400: {"description": "Datas ou dados invalidos"}}
 RESP_404_QUARTO = {404: {"description": "Quarto nao encontrado"}}
 RESP_403_ACESSO = {403: {"description": "Acesso negado (nao e o proprietario nem admin)"}}
 RESP_404_RESERVA = {404: {"description": "Reserva nao encontrada"}}
+RESP_409_INDISPONIVEL = {409: {"description": "Quarto ja reservado no periodo"}}
 
 
 # ---------------------------------------------------------------------------
@@ -58,6 +60,29 @@ def _calcular_preco_ou_400(db: Session, payload: ReservaCreate) -> dict:
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+def _validar_quarto_livre(db: Session, payload: ReservaCreate) -> None:
+    """Levanta HTTP 409 se outra reserva ativa ocupa o quarto no periodo.
+
+    Dois periodos se sobrepoem quando um comeca antes do outro terminar.
+    O dia de checkout fica livre: uma reserva pode comecar no dia em que a
+    anterior termina. Reservas canceladas nao ocupam o quarto.
+    """
+    conflito = (
+        db.query(Reserva.id)
+        .filter(
+            Reserva.quarto_id == payload.quarto_id,
+            Reserva.status != "CANCELADA",
+            Reserva.checkin < payload.checkout,
+            Reserva.checkout > payload.checkin,
+        )
+        .first()
+    )
+    if conflito:
+        raise HTTPException(
+            status_code=409, detail="Quarto indisponivel no periodo escolhido"
+        )
 
 
 def _buscar_reserva_autorizada(
@@ -104,7 +129,11 @@ def simular_preco(
     "",
     response_model=ReservaResponse,
     status_code=201,
-    responses={**RESP_400_DADOS_INVALIDOS, **RESP_404_QUARTO},
+    responses={
+        **RESP_400_DADOS_INVALIDOS,
+        **RESP_404_QUARTO,
+        **RESP_409_INDISPONIVEL,
+    },
 )
 async def criar_reserva(
     payload: ReservaCreate,
@@ -119,6 +148,9 @@ async def criar_reserva(
 
     # Calcular preco
     preco = _calcular_preco_ou_400(db, payload)
+
+    # Impedir reserva dupla do mesmo quarto nas mesmas datas
+    _validar_quarto_livre(db, payload)
 
     # Criar reserva
     reserva = Reserva(

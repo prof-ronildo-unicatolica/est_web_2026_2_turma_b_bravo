@@ -4,6 +4,7 @@ Recuperados do PR #46 e adaptados ao contrato atual da API. Cobrem:
 - Simulacao de preco: diarias, temporada, extras, desconto e servicos
 - Validacoes: datas invalidas, quarto inexistente, autenticacao obrigatoria
 - Fluxo completo: criar, listar, consultar e cancelar reserva
+- Conflito de datas: quarto ja reservado no periodo (409)
 - Controle de acesso: dono, outro usuario e admin
 - Publicacao dos eventos de auditoria (RabbitMQ substituido por stub)
 """
@@ -265,6 +266,76 @@ def test_cancelar_reserva_ja_cancelada_retorna_400(client, client_user, quarto):
     )
     assert segunda.status_code == 400
     assert segunda.json()["detail"] == "Reserva ja cancelada"
+
+
+# ──── CONFLITO DE DATAS NO MESMO QUARTO ─────────────────────────────────────
+
+
+@pytest.mark.parametrize(
+    ("inicio", "noites"),
+    [
+        (10, 4),  # mesmo periodo
+        (8, 3),  # comeca antes e termina no meio
+        (12, 5),  # comeca no meio e termina depois
+        (11, 1),  # fica inteira dentro da reserva existente
+        (9, 6),  # engloba a reserva existente
+    ],
+)
+def test_reserva_sobreposta_no_mesmo_quarto_retorna_409(
+    client, client_user, outro_usuario, quarto, eventos_auditoria, inicio, noites
+):
+    _, token_dono = client_user
+    _, token_outro = outro_usuario
+    checkin, checkout = _periodo(10, 4)
+    primeira = client.post(
+        RESERVAS, json=_payload(quarto.id, checkin, checkout), headers=_auth(token_dono)
+    )
+    assert primeira.status_code == 201
+
+    checkin2, checkout2 = _periodo(inicio, noites)
+    segunda = client.post(
+        RESERVAS,
+        json=_payload(quarto.id, checkin2, checkout2),
+        headers=_auth(token_outro),
+    )
+    assert segunda.status_code == 409
+    assert segunda.json()["detail"] == "Quarto indisponivel no periodo escolhido"
+    assert client.get(f"{RESERVAS}/minhas", headers=_auth(token_outro)).json() == []
+    assert len(eventos_auditoria) == 1
+
+
+def test_reserva_que_comeca_no_dia_do_checkout_anterior_e_aceita(
+    client, client_user, quarto
+):
+    _, token = client_user
+    checkin, checkout = _periodo(10, 3)
+    assert (
+        client.post(
+            RESERVAS, json=_payload(quarto.id, checkin, checkout), headers=_auth(token)
+        ).status_code
+        == 201
+    )
+
+    seguinte = client.post(
+        RESERVAS,
+        json=_payload(quarto.id, checkout, checkout + timedelta(days=2)),
+        headers=_auth(token),
+    )
+    assert seguinte.status_code == 201
+
+
+def test_reserva_cancelada_libera_o_quarto_no_periodo(client, client_user, quarto):
+    _, token = client_user
+    checkin, checkout = _periodo(10, 3)
+    reserva_id = client.post(
+        RESERVAS, json=_payload(quarto.id, checkin, checkout), headers=_auth(token)
+    ).json()["id"]
+    client.post(f"{RESERVAS}/{reserva_id}/cancelar", json={}, headers=_auth(token))
+
+    nova = client.post(
+        RESERVAS, json=_payload(quarto.id, checkin, checkout), headers=_auth(token)
+    )
+    assert nova.status_code == 201
 
 
 # ──── CONTROLE DE ACESSO ────────────────────────────────────────────────────
