@@ -5,6 +5,7 @@ Cobre:
 - CRUD de cidades e os 404 lancados para recursos inexistentes
 - Sanitizacao de referencias no corpo (400) em hoteis, quartos e tarifas
 - Caminho feliz dos CRUDs de quartos, comodidades, servicos e tarifas
+- Validacao (422) de preco, multiplicador e periodo que distorceriam o valor da reserva
 - Presenca dos status de erro documentados no schema OpenAPI (Swagger)
 - Consulta de logs de auditoria: validacao do limite e fallback sem MongoDB
 """
@@ -375,6 +376,89 @@ def test_listar_tarifas_ordena_por_inicio_e_excluir_remove(client, admin_headers
     assert excluida.status_code == 204
     restantes = client.get(f"{ADMIN}/tarifas", headers=admin_headers).json()
     assert [t["id"] for t in restantes] == [reveillon]
+
+
+# ──── VALORES QUE DISTORCERIAM O PRECO DA RESERVA ───────────────────────────
+
+
+@pytest.mark.parametrize("multiplicador", [0, -1.5])
+def test_criar_tarifa_com_multiplicador_nao_positivo_retorna_422(
+    client, admin_headers, multiplicador
+):
+    payload = {
+        "nome": "Promocao Invalida",
+        "data_inicio": "2027-03-01",
+        "data_fim": "2027-03-10",
+        "multiplicador": multiplicador,
+    }
+    response = client.post(f"{ADMIN}/tarifas", json=payload, headers=admin_headers)
+    assert response.status_code == 422
+    assert client.get(f"{ADMIN}/tarifas", headers=admin_headers).json() == []
+
+
+def test_criar_tarifa_com_fim_antes_do_inicio_retorna_422(client, admin_headers):
+    payload = {
+        "nome": "Periodo Invertido",
+        "data_inicio": "2027-03-10",
+        "data_fim": "2027-03-01",
+        "multiplicador": 1.2,
+    }
+    response = client.post(f"{ADMIN}/tarifas", json=payload, headers=admin_headers)
+    assert response.status_code == 422
+    assert "data_fim" in response.text
+    assert client.get(f"{ADMIN}/tarifas", headers=admin_headers).json() == []
+
+
+def test_criar_tarifa_de_um_unico_dia_e_aceita(client, admin_headers):
+    payload = {
+        "nome": "Feriado",
+        "data_inicio": "2027-04-21",
+        "data_fim": "2027-04-21",
+        "multiplicador": 1.1,
+    }
+    response = client.post(f"{ADMIN}/tarifas", json=payload, headers=admin_headers)
+    assert response.status_code == 201
+
+
+@pytest.mark.parametrize("preco", [0, -150.0])
+def test_criar_quarto_com_preco_nao_positivo_retorna_422(
+    client, admin_headers, hotel, preco
+):
+    payload = {"hotel_id": hotel.id, "tipo": "Simples", "preco_diaria": preco}
+    response = client.post(f"{ADMIN}/quartos", json=payload, headers=admin_headers)
+    assert response.status_code == 422
+    assert client.get(f"{ADMIN}/quartos", headers=admin_headers).json() == []
+
+
+def test_atualizar_quarto_com_preco_nao_positivo_preserva_o_preco(
+    client, admin_headers, quarto
+):
+    response = client.put(
+        f"{ADMIN}/quartos/{quarto.id}",
+        json={"preco_diaria": -10.0},
+        headers=admin_headers,
+    )
+    assert response.status_code == 422
+    listagem = client.get(f"{ADMIN}/quartos", headers=admin_headers).json()
+    assert listagem[0]["preco_diaria"] == 200.0
+
+
+def test_criar_servico_com_preco_negativo_retorna_422(client, admin_headers):
+    response = client.post(
+        f"{ADMIN}/servicos",
+        json={"nome": "Desconto disfarcado", "preco": -50.0},
+        headers=admin_headers,
+    )
+    assert response.status_code == 422
+
+
+def test_criar_servico_gratuito_e_aceito(client, admin_headers):
+    response = client.post(
+        f"{ADMIN}/servicos",
+        json={"nome": "Estacionamento cortesia", "preco": 0},
+        headers=admin_headers,
+    )
+    assert response.status_code == 201
 
 
 # ──── ROTA PUBLICA DE HOTEIS ────────────────────────────────────────────────

@@ -7,7 +7,7 @@ Cidade, Hotel, Quarto, Comodidade, ServicoAdicional, TarifaTemporada, Reserva, A
 from datetime import date, datetime
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 # ──── CIDADE ────────────────────────────────────────────────────────────────
 
@@ -99,14 +99,14 @@ class QuartoCreate(BaseModel):
     tipo: str
     capacidade_adultos: int = 2
     capacidade_criancas: int = 0
-    preco_diaria: float
+    preco_diaria: float = Field(gt=0)
 
 
 class QuartoUpdate(BaseModel):
     tipo: str | None = None
     capacidade_adultos: int | None = None
     capacidade_criancas: int | None = None
-    preco_diaria: float | None = None
+    preco_diaria: float | None = Field(default=None, gt=0)
 
 
 class QuartoResponse(BaseModel):
@@ -123,7 +123,7 @@ class QuartoResponse(BaseModel):
 
 class ServicoCreate(BaseModel):
     nome: str
-    preco: float
+    preco: float = Field(ge=0)  # servico gratuito e valido; negativo abateria a reserva
     descricao: str | None = None
 
 
@@ -141,8 +141,18 @@ class TarifaCreate(BaseModel):
     nome: str
     data_inicio: date
     data_fim: date
-    multiplicador: float
+    # O multiplicador entra direto no subtotal da reserva (pricing_service):
+    # zero ou negativo geraria reserva gratuita ou com valor negativo.
+    multiplicador: float = Field(gt=0)
     hotel_id: int | None = None
+
+    @model_validator(mode="after")
+    def _periodo_em_ordem(self) -> "TarifaCreate":
+        # Com as datas invertidas a tarifa nunca casaria com nenhum check-in
+        # e ficaria cadastrada sem efeito, sem aviso para o administrador.
+        if self.data_fim < self.data_inicio:
+            raise ValueError("data_fim nao pode ser anterior a data_inicio")
+        return self
 
 
 class TarifaResponse(BaseModel):
