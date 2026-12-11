@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 from datetime import datetime, timezone
+from urllib.parse import urlsplit, urlunsplit
 
 import aio_pika
 from motor.motor_asyncio import AsyncIOMotorClient
@@ -10,6 +11,17 @@ from app.core.config import settings
 
 logger = logging.getLogger("audit_worker")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+
+
+def url_sem_senha(url: str) -> str:
+    """Devolve a URL de conexao com a senha trocada por ***, para uso em logs."""
+    partes = urlsplit(url)
+    if partes.password is None:
+        return url
+    host = partes.hostname or ""
+    if partes.port:
+        host = f"{host}:{partes.port}"
+    return urlunsplit(partes._replace(netloc=f"{partes.username}:***@{host}"))
 
 
 async def persist_audit_log(data: dict) -> None:
@@ -39,7 +51,7 @@ async def process_message(message: aio_pika.IncomingMessage):
 
 
 async def main():
-    logger.info(f"[Worker] Conectando ao RabbitMQ: {settings.RABBITMQ_URL}")
+    logger.info(f"[Worker] Conectando ao RabbitMQ: {url_sem_senha(settings.RABBITMQ_URL)}")
     while True:
         try:
             connection = await aio_pika.connect_robust(settings.RABBITMQ_URL)
